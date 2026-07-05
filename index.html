@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Simulasi Dual Account Compounding</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="container">
+      <h1>📊 Simulasi Dual Account Compounding</h1>
+      <div class="subtitle">
+        Cent Account max di Threshold → Profit ditransfer & Tarik (Withdraw)
+        Hasilnya
+      </div>
+
+      <!-- SETTINGS -->
+      <div class="settings-grid">
+        <div class="panel">
+          <h2 style="color: #60a5fa">⚡ Cent Account (USC)</h2>
+          <div class="input-group">
+            <label>Modal Awal (USC)</label>
+            <input type="number" id="initialBalance" value="1000" oninput="hitung()" />
+            <span id="lbl_initial" class="hint"></span>
+          </div>
+          <div class="input-group">
+            <label>Threshold — Batas Maksimal Cent (USC)</label>
+            <input type="number" id="threshold" value="300000" oninput="hitung()" />
+            <span class="hint">Jika tercapai, profit lebih ditarik ke Standard.</span>
+          </div>
+          <div class="input-group">
+            <label>Top-Up per Bulan (Rp)</label>
+            <input type="number" id="monthlyDeposit" value="1000000" oninput="hitung()" />
+            <span id="lbl_topup" class="hint"></span>
+          </div>
+          <div class="input-group">
+            <label>Lama Top-Up (Bulan)</label>
+            <input type="number" id="topupDuration" value="12" oninput="hitung()" />
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">
+            <div class="input-group">
+              <label>Target Profit Cent / Mgg (%)</label>
+              <input type="number" id="profitCent" value="5" step="0.1" oninput="hitung()" />
+            </div>
+            <div class="input-group">
+              <label>Step Compounding (USC)</label>
+              <input type="number" id="centLotStep" value="500" oninput="hitung()" />
+              <span class="hint">Misal: per 500 USC = +0.01 Lot</span>
+            </div>
+          </div>
+
+          <!-- KOMISI MASTER TRADER - CENT -->
+          <div class="commission-box active" id="commissionCentBox">
+            <label class="checkbox-label">
+              <input type="checkbox" id="applyCommissionCent" checked oninput="toggleCommissionFields()" />
+              🎯 Komisi Master Trader (Copy Trading)
+            </label>
+            <div class="commission-fields" id="commissionCentWrap">
+              <div class="input-group">
+                <label>Komisi Master / Minggu (%)</label>
+                <input type="number" id="commissionCentPct" value="35" step="0.1" oninput="hitung()" />
+                <span class="hint">Dipotong dari profit kotor tiap minggu (skema RoboForex), sebelum di-compound minggu berikutnya.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2 style="color: #c084fc">🌐 Global & Standard Account (USD)</h2>
+          <div class="input-group">
+            <label>Kurs (1 USD = Rp)</label>
+            <input type="number" id="kurs" value="17854" oninput="hitung()" />
+            <span id="kursStatus" class="kurs-ok" style="color: #60a5fa">⏳ Memuat kurs live...</span>
+          </div>
+          <div class="input-group">
+            <label>Durasi Simulasi Keseluruhan (Bulan)</label>
+            <input type="number" id="duration" value="60" oninput="hitung()" />
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">
+            <div class="input-group">
+              <label>Target Profit Std / Mgg (%)</label>
+              <input type="number" id="profitStandard" value="5" step="0.1" oninput="hitung()" />
+            </div>
+            <div class="input-group">
+              <label>Step Compounding (USD)</label>
+              <input type="number" id="stdLotStep" value="500" oninput="hitung()" />
+              <span class="hint">Juga jadi batas min. EA aktif</span>
+            </div>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px">
+            <div class="input-group">
+              <label>Bulan Mulai WD</label>
+              <input type="number" id="wdStartMonth" value="1" oninput="hitung()" />
+            </div>
+            <div class="input-group">
+              <label>Tarik (WD) Profit (%)</label>
+              <input type="number" id="wdPct" value="50" oninput="hitung()" />
+            </div>
+          </div>
+
+          <!-- KOMISI MASTER TRADER - STANDARD (opsional, default off) -->
+          <div class="commission-box" id="commissionStdBox">
+            <label class="checkbox-label">
+              <input type="checkbox" id="applyCommissionStd" oninput="toggleCommissionFields()" />
+              🎯 Terapkan Komisi Serupa di Standard
+            </label>
+            <div class="commission-fields disabled" id="commissionStdWrap">
+              <div class="input-group">
+                <label>Komisi Master / Minggu (%)</label>
+                <input type="number" id="commissionStdPct" value="0" step="0.1" oninput="hitung()" />
+                <span class="hint">Aktifkan hanya jika Standard Account juga menjalankan copy trading.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUMMARY CARDS -->
+      <div class="summary-row">
+        <div class="card">
+          <h3>Total Modal (Top-Up)</h3>
+          <p id="s_topup" style="color: #f8fafc">Rp 0</p>
+          <span id="s_topup_usd">$0.00</span>
+        </div>
+        <div class="card">
+          <h3>Saldo Akhir Cent</h3>
+          <p id="s_cent" style="color: #60a5fa">0 USC</p>
+          <span id="s_cent_usd">$0.00</span>
+        </div>
+        <div class="card">
+          <h3>Saldo Akhir Standard</h3>
+          <p id="s_std" style="color: #c084fc">$0.00</p>
+          <span id="s_std_idr">Rp 0</span>
+        </div>
+        <div class="card">
+          <h3>Total Keuntungan Ditarik (WD)</h3>
+          <p id="s_wd" style="color: #34d399">$0.00</p>
+          <span id="s_wd_idr">Rp 0</span>
+        </div>
+        <div class="card">
+          <h3>Total Komisi Master (Cent)</h3>
+          <p id="s_komisi_cent" style="color: #f87171">$0.00</p>
+          <span id="s_komisi_cent_idr">Rp 0</span>
+        </div>
+        <div class="card">
+          <h3>Total Komisi Master (Standard)</h3>
+          <p id="s_komisi_std" style="color: #f87171">$0.00</p>
+          <span id="s_komisi_std_idr">Rp 0</span>
+        </div>
+      </div>
+
+      <!-- PASSIVE INCOME -->
+      <div class="passive-panel">
+        <h2>💎 Estimasi Passive Income Standard Account (Bulan Terakhir)</h2>
+        <div class="passive-grid">
+          <div>
+            <div class="passive-val" id="p_usd">$0.00</div>
+            <div class="passive-lbl">Passive Income / Bulan (USD)</div>
+          </div>
+          <div>
+            <div class="passive-val" id="p_idr">Rp 0</div>
+            <div class="passive-lbl">Passive Income / Bulan (IDR)</div>
+          </div>
+          <div>
+            <div class="passive-val" id="p_lots">0.00 lot</div>
+            <div class="passive-lbl">Lot Aktif di Standard Terakhir</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- CHART -->
+      <div class="chart-panel">
+        <div class="chart-tabs">
+          <button class="tab-btn active-blue" id="tab1" onclick="switchTab(1)">📈 Cent Account (USD equiv)</button>
+          <button class="tab-btn" id="tab2" onclick="switchTab(2)">💎 Standard Account (USD)</button>
+          <button class="tab-btn" id="tab3" onclick="switchTab(3)">💰 Akumulasi Withdraw (USD)</button>
+        </div>
+        <div class="chart-container"><canvas id="growthChart"></canvas></div>
+      </div>
+
+      <!-- TABLE (2 tab akun, saling terhubung) -->
+      <div class="table-panel">
+        <div class="table-panel-head">
+          <h2>
+            📋 Detail Simulasi Per Bulan
+            <span class="table-legend">
+              <span style="color: #60a5fa">■</span> Masa Pertumbuhan Cent &nbsp;
+              <span style="color: #c084fc">■</span> Cent Max (Tarik Profit & Top Up ke Standard) &nbsp;
+              <span style="color: #f87171">■</span> Baris disorot = hasil klik link transfer antar tab
+            </span>
+          </h2>
+          <div class="table-tabs">
+            <button class="tab-btn active-blue" id="acctTab1" onclick="switchAccountTab(1)">⚡ Cent Account</button>
+            <button class="tab-btn" id="acctTab2" onclick="switchAccountTab(2)">💎 Standard Account</button>
+          </div>
+        </div>
+
+        <!-- TAB CENT -->
+        <div class="table-scroll" id="centTableWrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Bulan</th>
+                <th>Saldo Awal</th>
+                <th>Volume Lot</th>
+                <th>+ Profit Kotor</th>
+                <th>- Komisi Master</th>
+                <th>+ Top Up</th>
+                <th>- Transfer Keluar</th>
+                <th>Saldo Akhir Cent</th>
+              </tr>
+            </thead>
+            <tbody id="centResultBody"></tbody>
+          </table>
+        </div>
+
+        <!-- TAB STANDARD -->
+        <div class="table-scroll" id="stdTableWrap" style="display: none">
+          <table>
+            <thead>
+              <tr>
+                <th>Bulan</th>
+                <th>Saldo Awal Std</th>
+                <th>+ Transfer dr Cent</th>
+                <th>+ Top Up Std</th>
+                <th>Volume Lot</th>
+                <th>+ Profit Kotor</th>
+                <th>- Komisi Master</th>
+                <th>- Tarik (WD)</th>
+                <th>Saldo Akhir Std</th>
+                <th style="border-left: 1px dashed #334155; color: #34d399">Akumulasi WD</th>
+              </tr>
+            </thead>
+            <tbody id="stdResultBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <script src="script.js"></script>
+  </body>
+</html>
